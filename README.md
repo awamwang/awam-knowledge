@@ -4,6 +4,7 @@
 
 - 遗留问题与未完成项：[`docs/OPEN-ISSUES.md`](docs/OPEN-ISSUES.md)
 - 调研存放约定：[`docs/RESEARCH.md`](docs/RESEARCH.md)（私有副本：同级 `awam-knowledge.private/`）
+- **增量脱敏 + 召回操作手册**（真实配置/模拟项目的可复现步骤、校验清单、Windows 环境坑、本次实测发现的三类安全缺口）：[`docs/RUNBOOK.md`](docs/RUNBOOK.md)
 - 主方案：`design/AI知识系统-设计方案.md`；交接说明：`progress/进度与交接说明.md`
 
 ## 目录
@@ -130,6 +131,11 @@ M3 把 knowledge-desensitization 仓的脱敏管道（向导 + 四步）全量�
 `<KM_CONFIG_HOME>/config/` → 每源 `<秘密材料根>/<id>/config/`（后者覆盖前者，改全局即生效）。
 
 ## 用法
+
+> ⚠️ Windows：脚本进度会打印 `↻/⚠/✗` 等非 ASCII 符号，GBK 控制台直接跑会 `UnicodeEncodeError`
+> 中断（自检因内部 `reconfigure` 不受影响）。跑任何 `python -m awam_knowledge.…` 前先
+> `export PYTHONIOENCODING=utf-8`（PowerShell：`$env:PYTHONIOENCODING="utf-8"`）。详见
+> [`docs/RUNBOOK.md`](docs/RUNBOOK.md) §0。
 
 ```bash
 python -m awam_knowledge.entry --list                          # 列出已保存的源

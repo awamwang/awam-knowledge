@@ -53,6 +53,33 @@
 
 ## 5. 隐私与发布
 
+- **增量脱敏 + 召回端到端实测（2026-12-02，最新代码 HEAD）**：真实 `logseq-main` 与隔离模拟项目
+  各跑通一遍 `sync→sanitize→materials→build_index→recall`；幂等（重跑 0 新 token、map 不漂移）、
+  增量（只补 1 新/1 改、token 稳定、召回命中新页）均成立。可复现步骤与校验清单见
+   [RUNBOOK.md](RUNBOOK.md)。以下缺口已在最新基线 `origin/main` `69d6791`（含 `2eab76b`
+   "脱敏/索引默认全量"）复核；`rules.json`/`sanitize_lib.py` 未变，故 G-3 仍在：
+   - **G-1 脱敏范围 ≠ 召回范围（中，已被新默认大幅收敛）**：`2eab76b` 后 `note_dirs` 默认空 =
+     **全量**，`sanitize` 与 `build_index` 默认覆盖所有目录，默认源不再漏 `docs/`（模拟项目重跑已
+     验证 `docs/ignored.md` 被脱敏）。**残留**只在显式设了 `note_dirs` 白名单的源（如 logseq-main
+     仍是 `[journals,pages]`）：此时 `sanitize` 收窄、但 BM25 语料默认排除项未变（仅
+     `logseq\bak,.recycle,.git,node_modules,.km,vault`），`docs/*.md`、根级 `.md`、生成的
+     `index-report.md` 仍会以未脱敏原样进召回/索引。→ 需定：收窄 `note_dirs` 时同步设
+     `build_index.include_dirs`（`2eab76b` 新旗标）对齐，或保持默认全量，或让召回 `--exclude` 对齐
+     脱敏 `exclude.json`。
+  - **G-2 `logseq/bak/**` 被原样拷进工作副本（高）**：`sync` 未排除 `logseq/bak`，编辑器备份的**明文**
+    `.md` 落进「已脱敏、可上 Git/网盘」的工作副本；虽然 sanitize/build_index/召回默认都跳过它
+    （不进搜索结果），但它**留在盘上**即随工作副本外传而泄露。→ 需定：把 `logseq/bak` 加入 sync 排除。
+    实测：真实源的一条编辑器备份（`logseq/bak/pages/<邮箱账户页>/<timestamp>.Desktop.md`）含明文邮箱授权码，
+    已随 sync 落入工作副本（页面名/时间戳/值均已略，不入本公开仓）。
+  - **G-3 规则盲区：裸「单字符类」令牌（中）**：L3 高熵兜底要求 ≥3 字符类，L2 `mail_auth_code_bare`
+    要求「授权码」等关键词紧邻 + 16 字母；无关键词紧邻的裸 16 位纯小写授权码两边都不命中，
+    **留在已处理笔记内并出现在召回片段**。实测：真实某 `env-*` 账户笔记里的一条裸 16 位纯小写授权码
+    （值已略）不在 map.json、被原样召回；模拟项目用一个明确的假 16 位纯小写占位值复现。→ 需定：加 literals/白名单或
+    裸值授权码规则/降 `min_classes`（会改后续 tokenize，须按「宁可过度脱敏」评估）。
+  - **G-4 Windows 控制台编码（低）**：进度符号 `↻/⚠` 在 GBK 控制台崩 `UnicodeEncodeError`（自检
+    因 `reconfigure` 不受影响）。本轮按决策仅文档规避：跑前 `export PYTHONIOENCODING=utf-8`
+    （README 用法区 + [RUNBOOK.md](RUNBOOK.md) §0）。是否在各 `main()` 里 reconfigure 自愈留待后续。
+
 - 仓库内 `code/queries-t18.json` 仅为脱敏示例；真实 query 集与调研 evidence 放在仓外私有目录，**不进 Git**。约定见 [RESEARCH.md](RESEARCH.md)。
 - 已清理出仓：本机绝对路径、内网 IP、用户目录、语料扩展词典、调研过程全文、第三方 embedding 主机名、保险库条目名。
 - 凭据：`EMBED_API_KEY` / `AWAM_SECRET*` / `BW_SESSION` **仅运行时注入**，勿写入用户级持久环境；会话解锁后只在当前进程传递。若 key 曾在聊天或日志中出现过，应轮换。
@@ -64,6 +91,14 @@
 
 ## 7. 变更记录
 
+- 2026-12-02（端到端实测，未改运行代码）：对真实 `logseq-main` 与隔离模拟项目各跑通「增量脱敏 + 召回」
+  全流程。**基线纠偏**：首测落在本地 `91a6bcc`；推送前发现 `origin/main` 已领先 2 提交（`2eab76b` 默认全量
+  改造 + `69d6791` 检索内核加固），遂把本地 rebase 到 `69d6791` 后重测——`km_check.py` 由 37→**38** 全过、
+  新增 `tests/generality_check.py` / `generality_search_check.py` 亦过。真实侧 `--apply` 幂等（map 稳定 294、
+  `read_failures=0`、召回 435 md / R@1 7/10、build_index 全量口径 434 docs）；模拟侧重建为全量默认后
+  一次 apply 12 文件 / 13 token、召回 8/8。产出 [RUNBOOK.md](RUNBOOK.md)；§5 记入 G-1～G-4：G-1 经新默认
+  大幅收敛（残留为 note_dirs 白名单源的配置一致性问题）、G-2（`logseq/bak` 明文入工作副本）与 G-3
+  （裸单字符类令牌盲区，rules/sanitize_lib 未变）仍成立、G-4（Windows 控制台编码）仅文档规避。
 - 2026-10-29（UI 验证补齐）：`ui-check` 增加 200% 缩放视口（640×450 布局视口 + 2× DPR）与纯键盘流程（真 Tab/Enter 事件走完确认写入 → 撤销），当前 0 问题。过程中确认 `rawKeyDown` 不激活按钮，Enter 必须带 `text` 走 `keyDown`，否则键盘断言会假失败。
 - 2026-10-29（第七批）：job 进度数字随检查点落盘（此前只有 phase 跃迁与结束才写状态日志，另一个进程在整段 analyzing 期间都读到旧值）。mcp 自检 58→60：运行中直接读状态日志断言 ≥49、崩溃重启后断言 `done>0`；把落盘那行关掉复跑，两条都失败，确认断言有效。自检 220 项。
 - 2026-10-29（决策落地，非代码变更）：召回评测**收口**（BM25 标题×4 为主、向量仅跨语言兜底，不扩集不重跑）；调研与备份留仓外；公开前须先用干净历史对齐远端。代码未改，自检仍 218 项。
