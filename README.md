@@ -109,7 +109,7 @@ node code/secret-broker-check.js              # 结论：source / length / 两�
 
 M3 把 knowledge-desensitization 仓的脱敏管道（向导 + 四步）全量融合进本包，stdlib 之外零依赖
 （YAML 用内置 `mini_yaml` 子集实现，load/dump 与 PyYAML 在线上配置上逐字节等价）。
-脱敏仓 `G:\Knowledge\knowledge-desensitization` 保留不动，两仓共用同一份秘密材料。
+脱敏仓 `knowledge-desensitization`（本机绝对路径不入公开仓）保留不动，两仓共用同一份秘密材料。
 
 ## 模块（`src/awam_knowledge/`）
 

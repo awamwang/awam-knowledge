@@ -56,8 +56,9 @@
 - **增量脱敏 + 召回端到端实测（2026-12-02，最新代码 HEAD）**：真实 `logseq-main` 与隔离模拟项目
   各跑通一遍 `sync→sanitize→materials→build_index→recall`；幂等（重跑 0 新 token、map 不漂移）、
   增量（只补 1 新/1 改、token 稳定、召回命中新页）均成立。可复现步骤与校验清单见
-   [RUNBOOK.md](RUNBOOK.md)。以下缺口已在最新基线 `origin/main` `69d6791`（含 `2eab76b`
-   "脱敏/索引默认全量"）复核；`rules.json`/`sanitize_lib.py` 未变，故 G-3 仍在：
+   [RUNBOOK.md](RUNBOOK.md)。以下缺口在最新基线 `origin/main` `69d6791`（含 `2eab76b`
+    "脱敏/索引默认全量"）复核；G-2 已改代码修复（sync 默认排除），G-3 因 `rules.json`/`sanitize_lib.py`
+    未变仍在：
    - **G-1 脱敏范围 ≠ 召回范围（中，已被新默认大幅收敛）**：`2eab76b` 后 `note_dirs` 默认空 =
      **全量**，`sanitize` 与 `build_index` 默认覆盖所有目录，默认源不再漏 `docs/`（模拟项目重跑已
      验证 `docs/ignored.md` 被脱敏）。**残留**只在显式设了 `note_dirs` 白名单的源（如 logseq-main
@@ -66,11 +67,13 @@
      `index-report.md` 仍会以未脱敏原样进召回/索引。→ 需定：收窄 `note_dirs` 时同步设
      `build_index.include_dirs`（`2eab76b` 新旗标）对齐，或保持默认全量，或让召回 `--exclude` 对齐
      脱敏 `exclude.json`。
-  - **G-2 `logseq/bak/**` 被原样拷进工作副本（高）**：`sync` 未排除 `logseq/bak`，编辑器备份的**明文**
-    `.md` 落进「已脱敏、可上 Git/网盘」的工作副本；虽然 sanitize/build_index/召回默认都跳过它
-    （不进搜索结果），但它**留在盘上**即随工作副本外传而泄露。→ 需定：把 `logseq/bak` 加入 sync 排除。
-    实测：真实源的一条编辑器备份（`logseq/bak/pages/<邮箱账户页>/<timestamp>.Desktop.md`）含明文邮箱授权码，
-    已随 sync 落入工作副本（页面名/时间戳/值均已略，不入本公开仓）。
+   - **G-2 `logseq/bak/**` 被原样拷进工作副本（已修，2026-12-02）**：`sync` 此前未排除 `logseq/bak`，
+     编辑器备份的**明文** `.md` 落进「已脱敏、可上 Git/网盘」的工作副本；虽 sanitize/build_index/召回
+     默认都跳过它（不进搜索结果），但**留在盘上**即随外传泄露。**修法**：`logseq/bak/**`+`logseq/bak`
+     加入 `km_config.DEFAULT_SETTINGS` 的 sync 默认排除，并在 `km_config --selftest` 钉断言。
+     ⚠️ 传导性：`load_settings` 用 settings.yaml 的 `defaults.sync.exclude` **整体替换**默认列表，故
+     既有手写的 `settings.yaml`（含真实 logseq-main 那份）需同步补上 `logseq/bak`；且**已**落入工作副本
+     的旧 `logseq/bak/…` 明文需一次性安全删除（加了排除后 re-sync 不会再拷回）。
   - **G-3 规则盲区：裸「单字符类」令牌（中）**：L3 高熵兜底要求 ≥3 字符类，L2 `mail_auth_code_bare`
     要求「授权码」等关键词紧邻 + 16 字母；无关键词紧邻的裸 16 位纯小写授权码两边都不命中，
     **留在已处理笔记内并出现在召回片段**。实测：真实某 `env-*` 账户笔记里的一条裸 16 位纯小写授权码
@@ -91,6 +94,11 @@
 
 ## 7. 变更记录
 
+- 2026-12-02（G-2 修复 + README 脱敏，改运行代码）：`km_config.DEFAULT_SETTINGS` 的 sync 默认排除加
+  `logseq/bak/**`+`logseq/bak`（`km_config --selftest` 加断言钉住），从源头阻断编辑器备份明文进工作副本；
+  README 去掉遗留的脱敏仓本机绝对盘符路径。§5 相应项由「待决策」改「已修」。
+  ⚠️ 生效需既有 `settings.yaml` 的 `defaults.sync.exclude` 同步补该项（list 替换语义），并清掉历史已落入
+  工作副本的 `logseq/bak` 明文。
 - 2026-12-02（端到端实测，未改运行代码）：对真实 `logseq-main` 与隔离模拟项目各跑通「增量脱敏 + 召回」
   全流程。**基线纠偏**：首测落在本地 `91a6bcc`；推送前发现 `origin/main` 已领先 2 提交（`2eab76b` 默认全量
   改造 + `69d6791` 检索内核加固），遂把本地 rebase 到 `69d6791` 后重测——`km_check.py` 由 37→**38** 全过、

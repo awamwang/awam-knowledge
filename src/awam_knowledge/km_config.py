@@ -65,6 +65,10 @@ DEFAULT_SETTINGS: dict = {
                 ".obsidian/**", ".obsidian",
                 "node_modules/**", "node_modules",
                 "__pycache__/**", "__pycache__",
+                # Logseq 编辑器备份目录：其下 .md 是原文明细，若不排除会被 sync 拷进
+                # 「已脱敏、可上 Git/网盘」的工作副本（sanitize / build_index / 召回都跳过它，
+                # 但明文仍留在盘上随外传泄露）。2026-12-02 加入 sync 排除以根治（G-2）。
+                "logseq/bak/**", "logseq/bak",
             ],
         },
         "sanitize": {
@@ -301,6 +305,7 @@ def selftest() -> int:
         # 默认 settings
         s = load_settings()
         ck("默认 on_deleted=ask", s["defaults"]["sync"]["on_deleted"] == "ask")
+        ck("默认 sync exclude 含 logseq/bak", "logseq/bak" in s["defaults"]["sync"]["exclude"])
         ck("默认 note_dirs 空=全量", s["defaults"]["sanitize"]["note_dirs"] == [])
         ck("默认 include_assets=False", s["defaults"]["sanitize"]["include_assets"] is False)
         ck("默认 build_index 白/黑名单空", s["defaults"]["build_index"] == {"include_dirs": [], "skip_dirs": []})

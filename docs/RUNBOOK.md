@@ -306,19 +306,20 @@ decide on, in priority order. Status was re-checked after the `2eab76b` default-
   full-scope; or align the recall `--exclude` with `config/exclude.json`. Don't keep sensitive
   text outside the note dirs at all.
 
-### G-2 · `logseq/bak/**` is copied raw into the work copy (HIGH)
+### G-2 · `logseq/bak/**` copied raw into the work copy — **FIXED (2026-12-02)**
 
-- `sync` does **not** exclude `logseq/bak` (its exclude list is `.git, .obsidian, node_modules,
-  __pycache__`), so raw editor-backup `.md` files land in the work copy.
-- `sanitize` and `build_index` **do** skip `logseq/bak`, and the recall default excludes drop it
-  from the corpus — so it is *not* in search results. **But it sits raw on disk** in the
-  "已脱敏，可放心上 Git/网盘" work copy → **leak into Git/cloud upload** (the whole point of the
-  work copy being upload-safe is violated for those paths).
-- **Mitigation**: add `logseq/bak/**` (and `logseq/bak`) to the sync exclude so backups never
-  enter the work copy; or exclude `logseq/` wholesale from the uploadable copy.
-- Observed on the live source: an editor-backup under
-  `logseq/bak/pages/<邮箱账户页>/<timestamp>.Desktop.md` carried a raw mail auth code into the
-  work copy (page name / timestamp / value all omitted here).
+- **Was**: `sync` did not exclude `logseq/bak`, so raw editor-backup `.md` (with credentials)
+  landed in the "已脱敏，可上 Git/网盘" work copy. `sanitize`/`build_index`/recall all skipped it,
+  so it never entered search — but it sat raw on disk and leaked on upload.
+- **Fix**: `logseq/bak/**` + `logseq/bak` added to the default sync exclude in
+  `km_config.DEFAULT_SETTINGS["defaults"]["sync"]["exclude"]`; pinned by a `km_config --selftest`
+  assertion. New/seeded configs now never copy backups into the work copy.
+- ⚠️ **Propagation caveat**: `load_settings` merges the *user's* `settings.yaml`
+  `defaults.sync.exclude` by **replacing** the default list (deep_merge on lists), so an
+  **existing** `settings.yaml` must also list `logseq/bak` (or the source's `sync.exclude`) for
+  this to bite — the code default alone won't retroactively fix a hand-written settings file.
+  Any `logseq/bak/…` **already** copied into an existing work copy must be removed once
+  (safe-delete; re-sync will not re-add it after the exclude).
 
 ### G-3 · Rule blind spot for bare low-char-class tokens (MEDIUM)
 
