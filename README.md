@@ -3,6 +3,7 @@
 本地 Markdown / Logseq 知识库的**召回、导入、评测工具**（零依赖 Node 脚本）。本仓保存可运行代码、设计定稿与公开结论；**调研过程与真实评测集在仓外**。许可：[MIT](LICENSE)。
 
 - 遗留问题与未完成项：[`docs/OPEN-ISSUES.md`](docs/OPEN-ISSUES.md)
+- **AFM 扩展使用指南**（作为 A File Manager 扩展 `awam.knowledge` 的安装与使用）：[`docs/usage.md`](docs/usage.md)
 - 调研存放约定：[`docs/RESEARCH.md`](docs/RESEARCH.md)（私有副本：同级 `awam-knowledge.private/`）
 - **增量脱敏 + 召回操作手册**（真实配置/模拟项目的可复现步骤、校验清单、Windows 环境坑、本次实测发现的三类安全缺口）：[`docs/RUNBOOK.md`](docs/RUNBOOK.md)
 - 主方案：`design/AI知识系统-设计方案.md`；交接说明：`progress/进度与交接说明.md`
