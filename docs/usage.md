@@ -2,7 +2,7 @@
 
 > 本指南讲「把本扩展装进 A File Manager（AFM）并使用」，面向最终用户与集成者。
 > 本项目独立运行、脱敏管道与召回评测见 [README](../README.md)。
-> 四个 AFM 官方扩展的使用指南统一放在各自项目的 `docs/usage.md`。
+> AFM 安装包内操作手册的权威副本随 A File Manager 仓维护在 `packs/knowledge/docs/usage.md`；本文件是上游仓库侧的同步副本，修改 AFM 手册请以权威副本为准。
 
 ## 1. 扩展定位
 
