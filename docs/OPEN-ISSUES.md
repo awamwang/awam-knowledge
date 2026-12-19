@@ -57,8 +57,8 @@
   各跑通一遍 `sync→sanitize→materials→build_index→recall`；幂等（重跑 0 新 token、map 不漂移）、
   增量（只补 1 新/1 改、token 稳定、召回命中新页）均成立。可复现步骤与校验清单见
    [RUNBOOK.md](RUNBOOK.md)。以下缺口在最新基线 `origin/main` `69d6791`（含 `2eab76b`
-    "脱敏/索引默认全量"）复核；G-2 已改代码修复（sync 默认排除），G-3 因 `rules.json`/`sanitize_lib.py`
-    未变仍在：
+    "脱敏/索引默认全量"）复核；G-2 已改代码修复（sync 默认排除），G-3 已于 2026-12-19 加规则修复
+    （见下），G-1 残留仍在：
    - **G-1 脱敏范围 ≠ 召回范围（中，已被新默认大幅收敛）**：`2eab76b` 后 `note_dirs` 默认空 =
      **全量**，`sanitize` 与 `build_index` 默认覆盖所有目录，默认源不再漏 `docs/`（模拟项目重跑已
      验证 `docs/ignored.md` 被脱敏）。**残留**只在显式设了 `note_dirs` 白名单的源（如 logseq-main
@@ -74,11 +74,14 @@
      ⚠️ 传导性：`load_settings` 用 settings.yaml 的 `defaults.sync.exclude` **整体替换**默认列表，故
      既有手写的 `settings.yaml`（含真实 logseq-main 那份）需同步补上 `logseq/bak`；且**已**落入工作副本
      的旧 `logseq/bak/…` 明文需一次性安全删除（加了排除后 re-sync 不会再拷回）。
-  - **G-3 规则盲区：裸「单字符类」令牌（中）**：L3 高熵兜底要求 ≥3 字符类，L2 `mail_auth_code_bare`
+  - **G-3 规则盲区：裸「单字符类」令牌（已修，2026-12-19）**：L3 高熵兜底要求 ≥3 字符类，L2 `mail_auth_code_bare`
     要求「授权码」等关键词紧邻 + 16 字母；无关键词紧邻的裸 16 位纯小写授权码两边都不命中，
-    **留在已处理笔记内并出现在召回片段**。实测：真实某 `env-*` 账户笔记里的一条裸 16 位纯小写授权码
-    （值已略）不在 map.json、被原样召回；模拟项目用一个明确的假 16 位纯小写占位值复现。→ 需定：加 literals/白名单或
-    裸值授权码规则/降 `min_classes`（会改后续 tokenize，须按「宁可过度脱敏」评估）。
+    会留在已处理笔记内并出现在召回片段（实测：真实某 `env-*` 账户笔记里的一条裸 16 位纯小写授权码
+    不在 map.json、被原样召回；模拟项目用假 16 位纯小写占位值 `qrsabcdefghilmno` 复现）。
+    **修法**：`rules.json` 新增 `mail_auth_code_bare16_lower`（`(?<![A-Za-z0-9])[a-z]{16}(?![A-Za-z0-9])`，
+    放在规则表最末 high_entropy_token 之后，不抢任何既有规则的 span/规则名 → 旧 token 不受影响）；
+    `sanitize_lib --selftest` 与 `tests/km_check.py` 分别钉住裸值命中、非 16 位不误伤、带关键词仍归
+    `mail_auth_code_bare`。语义按「宁可过度脱敏」：极少数独立 16 位小写英文词会被脱敏，用 `restore.py` 回填。
   - **G-4 Windows 控制台编码（低）**：进度符号 `↻/⚠` 在 GBK 控制台崩 `UnicodeEncodeError`（自检
     因 `reconfigure` 不受影响）。本轮按决策仅文档规避：跑前 `export PYTHONIOENCODING=utf-8`
     （README 用法区 + [RUNBOOK.md](RUNBOOK.md) §0）。是否在各 `main()` 里 reconfigure 自愈留待后续。
@@ -94,6 +97,9 @@
 
 ## 7. 变更记录
 
+- 2026-12-19（G-3 修复）：`rules.json` 升 version 6，在规则表末尾新增 `mail_auth_code_bare16_lower`
+  兜住无关键词紧邻的裸 16 位纯小写字母令牌；旧 token 不变（新规则不抢占既有规则）。`sanitize_lib`
+  selftest 42→45、`tests/km_check.py` 38→39（加入 `qrsabcdefghilmno` 端到端脱敏断言）。§5 该条改「已修」。
 - 2026-12-02（G-2 修复 + README 脱敏，改运行代码）：`km_config.DEFAULT_SETTINGS` 的 sync 默认排除加
   `logseq/bak/**`+`logseq/bak`（`km_config --selftest` 加断言钉住），从源头阻断编辑器备份明文进工作副本；
   README 去掉遗留的脱敏仓本机绝对盘符路径。§5 相应项由「待决策」改「已修」。

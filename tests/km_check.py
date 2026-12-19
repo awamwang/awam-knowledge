@@ -75,7 +75,8 @@ def main() -> int:
     try:
         # ---- 假真源（只读）----
         w(os.path.join(src, "journals", "2026-01-05.md"),
-          f"- 今天调试 [[我的页面]]\n- 密钥 {SECRET} 记在这里\n")
+          f"- 今天调试 [[我的页面]]\n- 密钥 {SECRET} 记在这里\n"
+          "- 裸授权码示例 qrsabcdefghilmno 结束\n")
         w(os.path.join(src, "pages", "我的页面.md"),
           "title:: 我的知识页\n- 一些普通内容\n")
         w(os.path.join(src, "docs", "excluded.md"), "- 会被 exclude 排除的内容\n")
@@ -118,6 +119,7 @@ def main() -> int:
         j = r(os.path.join(work, "journals", "2026-01-05.md"))
         ck("密钥已脱敏", SECRET not in j)
         ck("token 形如 [REDACTED:...]", bool(TOKEN_RX.search(j)))
+        ck("G-3 裸 16 位小写授权码已脱敏", "qrsabcdefghilmno" not in j)
         ck("普通内容保留", "[[我的页面]]" in j)
         map_path = os.path.join(sec, "vault", "map", "map.json")
         ck("map.json 落盘", os.path.isfile(map_path))

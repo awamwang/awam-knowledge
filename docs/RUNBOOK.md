@@ -12,9 +12,10 @@
 > is treated as notes unless a `note_dirs` whitelist is set; `build_index` likewise full-scans
 > the root unless `include_dirs`/`skip_dirs` narrow it). An earlier revision of this runbook
 > measured the gaps on the pre-generality code (`91a6bcc`) and has been re-verified here.
-> `rules.json` / `sanitize_lib.py` (the tokenization kernel) are **unchanged**, so the
-> rule-level gap G-3 still holds; G-1 is largely **closed by the new default** and survives only
-> as a config-consistency caveat for whitelist sources.
+> `rules.json` / `sanitize_lib.py` (the tokenization kernel) were unchanged in those two commits;
+> the rule-level gap **G-3 is fixed (2026-12-19)** by a new trailing rule
+> `mail_auth_code_bare16_lower` (see §9 G-3); G-1 is largely **closed by the new default** and
+> survives only as a config-consistency caveat for whitelist sources.
 
 Scope: the **desensitization side** produces a sanitized *work copy*; the **recall side**
 indexes and searches that work copy. The two sides share the index-root convention; with the
@@ -225,8 +226,10 @@ Observed (all green, on `origin/main` `69d6791`, default **full-scope**):
   the existing tokens **unchanged** (map stable), and a no-op re-apply gave **0 new tokens**
   (`unique_tokens=0`). Token stability is independent of the scope default because
   `rules.json` / `sanitize_lib.py` were not changed.
-- G-3 still reproduces here: the mock's bare `qrsabcdefghilmno` token (fake) is **not** in
-  `map.json` even in full-scope mode → confirms the rule blind spot is scope-independent.
+- G-3 (as measured on `69d6791`, before the 2026-12-19 fix) reproduced here: the mock's bare
+  `qrsabcdefghilmno` token (fake) was **not** in `map.json` even in full-scope mode → confirms the
+  rule blind spot was scope-independent. After the fix, the same value is tokenized by
+  `mail_auth_code_bare16_lower`; re-check on your own work copy / fixture.
 
 A ready-made copy of this fixture is checked out at
 `<workspace>/km-mock-demo/` (rebuilt on `69d6791`) — inspect `data/mock-demo/pages/凭据管理.md`
@@ -273,7 +276,8 @@ on a throwaway copy.
 - [ ] **Incremental**: sync reports only real deltas (`新增/改动`), not a full re-copy.
 - [ ] **Separation**: no original secret value appears in the work copy; each maps to a token
       in `<secrets>/<id>/vault/map/map.json`. (Grep the work copy for a known value → 0 hits,
-      except for the G-3 blind spot and the G-2 `logseq/bak` raw backup.)
+      except for the G-2 `logseq/bak` raw backup; the G-3 16-char lowercase blind spot is fixed
+      since 2026-12-19.)
 - [ ] **Recall**: `corpus.read_failures == 0`; topically strong queries hit at rank 1.
       Explain every miss before concluding — on the live run the 3 misses were:
       Q09/Q10 (their gold pages `个人知识库.md` / `凭据管理.md` are absent from this KB snapshot)
@@ -321,21 +325,24 @@ decide on, in priority order. Status was re-checked after the `2eab76b` default-
   Any `logseq/bak/…` **already** copied into an existing work copy must be removed once
   (safe-delete; re-sync will not re-add it after the exclude).
 
-### G-3 · Rule blind spot for bare low-char-class tokens (MEDIUM)
+### G-3 · Rule blind spot for bare low-char-class tokens (MEDIUM) — **FIXED 2026-12-19**
 
 - `high_entropy_token` (L3) requires **≥3 char classes**; `mail_auth_code_bare` (L2) requires a
   preceding `授权码/客户端授权码/…` keyword + 16 letters.
-- A **bare 16-char all-lowercase** credential with no keyword adjacency matches neither → stays
-  raw **inside a processed note** and **surfaces in recall snippets**.
+- A **bare 16-char all-lowercase** credential with no keyword adjacency matched neither → stayed
+  raw **inside a processed note** and **surfaced in recall snippets**.
 - Observed on the live source: a bare 16-char all-lowercase mail auth code sitting inside a
   processed `env-*` account note was absent from `map.json` and appeared verbatim in a recall
   snippet (its value is deliberately not reproduced here). Reproduced in the mock with a
   clearly-fake 16-char lowercase placeholder token (see `凭据管理.md`).
-- **Mitigations**: add a literal/whitelist entry, or an auth-code rule tolerant of bare values,
-  or lower L3 `min_classes` — **all change future tokenization**; existing tokens for *other*
-  values are unaffected, but review before adopting because `rules.json` warns reordering shifts
-  tokens. The intended safety net is `restore.py` (fill back false positives) and
-  `config/literals.json` (pin known secrets) — per the "宁可过度脱敏" strategy.
+- **Fix (2026-12-19)**: `rules.json` v6 adds `mail_auth_code_bare16_lower`
+  (`(?<![A-Za-z0-9])[a-z]{16}(?![A-Za-z0-9])`) as the **last** rule (after
+  `high_entropy_token`), so it only catches bare values no earlier rule claims and existing
+  tokens are unchanged. Pinned by `sanitize_lib --selftest` (bare hit, 17-char no-hit,
+  keyword-adjacent still `mail_auth_code_bare`) and `tests/km_check.py` (end-to-end redaction).
+  Safety net unchanged: false positives (rare standalone 16-letter lowercase English words) use
+  `restore.py` (fill back) and `config/literals.json` (pin known secrets) — per the
+  "宁可过度脱敏" strategy.
 
 ### G-4 · Windows console crash (LOW, documented)
 
@@ -347,11 +354,11 @@ decide on, in priority order. Status was re-checked after the `2eab76b` default-
 ## 10. End-to-end self-check (no real data, safe to run anywhere)
 
 ```bash
-PYTHONPATH=src python tests/km_check.py                 # M3 pipeline sandbox, 38 checks (wizard→…→build_index, idempotency + incremental)
+PYTHONPATH=src python tests/km_check.py                 # M3 pipeline sandbox, 39 checks (wizard→…→build_index, idempotency + incremental)
 PYTHONPATH=src python tests/generality_check.py         # 2eab76b: full-scope sanitize + build_index 白/黑名单
 PYTHONPATH=src python tests/generality_search_check.py  # 69d6791: 检索内核通用性（黑名单大小写/环路防护）
 PYTHONPATH=src python -m awam_knowledge.eval_recall --selftest
-PYTHONPATH=src python -m awam_knowledge.sanitize_lib --selftest   # desensitization kernel, 42 (rules unchanged vs 91a6bcc)
+PYTHONPATH=src python -m awam_knowledge.sanitize_lib --selftest   # desensitization kernel, 45 (2026-12-19 起含 G-3 规则断言)
 PYTHONPATH=src python -m awam_knowledge.km_config --selftest      # 26 (+ defaults note_dirs=[] / build_index)
 PYTHONPATH=src python -m awam_knowledge.mini_yaml --selftest      # 40
 ```

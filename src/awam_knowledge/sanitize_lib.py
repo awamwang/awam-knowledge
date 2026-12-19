@@ -837,6 +837,16 @@ def selftest() -> int:
     ck("内置 rules.json 存在", os.path.isfile(os.path.join(km_paths.builtin_config_dir(), "rules.json")))
     bi = merge_rule_dicts([os.path.join(km_paths.builtin_config_dir(), "rules.json")])
     ck("内置规则可加载", len(bi) >= 20)
+    bi_rules = [Rule(**{k: v for k, v in r.items()
+                        if k in Rule.__dataclass_fields__ and k != "rx"})
+                for r in bi]
+    gh = find_hits("备注 qrsabcdefghilmno 结尾", bi_rules, salt1)
+    ck("G-3 裸 16 位小写命中",
+       len(gh) == 1 and gh[0].rule.name == "mail_auth_code_bare16_lower")
+    ck("G-3 非 16 位不命中", find_hits("qrsabcdefghilmnoz", bi_rules, salt1) == [])
+    gk = find_hits("授权码 qrsabcdefghilmno", bi_rules, salt1)
+    ck("G-3 带关键词仍归 mail_auth_code_bare",
+       len(gk) == 1 and gk[0].rule.name == "mail_auth_code_bare")
 
     # 12) 分层合并：内置 → 全局 → 每源（后者覆盖），literals 按 id 合并，whitelist 并集
     old_home = os.environ.get("KM_CONFIG_HOME")

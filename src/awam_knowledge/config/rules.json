@@ -1,7 +1,7 @@
 {
-  "version": 5,
+  "version": 6,
   "token_format": "[REDACTED:{label}:{hash}]",
-  "updated": "2026-10-18",
+  "updated": "2026-12-19",
   "notes": [
     "规则列表顺序 = 匹配优先级（先匹配者胜出，重叠部分归它）",
     "字面量规则（来自 config/literals.json）会自动插到最前面，优先级最高",
@@ -37,7 +37,11 @@
     "  (b) 「授权码 <16位纯字母>」（QQ 邮箱）——kw_bare 要求值同时含字母与数字，纯字母值漏网。",
     "  修复：新增 mail_auth_code_smtp / mail_auth_code_bare 两条厂商格式规则（插在 conn_string_password 之后）。",
     "  注意：新规则的捕获 span 刻意与 kw_assignment（需分隔符）/kw_bare（需数字）不重叠——",
-    "  否则会改变旧 token（token 只取决于 规则名+原文），使 bw-items.json 映射失效、backfill 出现未映射。"
+    "  否则会改变旧 token（token 只取决于 规则名+原文），使 bw-items.json 映射失效、backfill 出现未映射。",
+    "【漏报根因4·2026-12-19】G-3：无关键词紧邻的裸 16 位纯小写授权码两边都不命中——",
+    "  L2 mail_auth_code_bare 要求「授权码」等关键词邻接，L3 高熵兜底跳过纯字母（isalpha）且要求 ≥3 字符类。",
+    "  修复：新增 mail_auth_code_bare16_lower（独立 16 位小写字母），放在最末（high_entropy_token 之后），",
+    "  不抢占任何既有规则的 span/规则名，故旧 token 不受影响；误报用 restore.py 回填（宁可过度脱敏）。"
   ],
   "rules": [
     {
@@ -231,6 +235,18 @@
       "min_classes": 3,
       "exclude_regex": "[/\\\\]|^[0-9a-fA-F]{8,64}$|^(?:https?|www)\\b|^[^@\\s]+@[^@\\s]+\\.[A-Za-z]{2,}$|^[A-Za-z_]+(?:\\.[A-Za-z_]+)+$",
       "extract_hint": "L3 高熵兜底：抓「未知格式」的随机串（笔记里大量密钥是裸值、无关键词前缀）。已排除路径/URL/纯哈希/邮箱/点分标识符；阈值 len≥16 & 熵≥3.8 & 字符类≥3。误报用 config/whitelist.json 按指纹精准排除，或用 scripts/restore.py 按 token 填回原文。"
+    },
+    {
+      "name": "mail_auth_code_bare16_lower",
+      "label": "pw",
+      "enabled": true,
+      "credential": true,
+      "mode": "regex",
+      "pattern": "(?<![A-Za-z0-9])[a-z]{16}(?![A-Za-z0-9])",
+      "flags": "",
+      "replace_group": 0,
+      "validator": "none",
+      "extract_hint": "裸 16 位纯小写字母授权码（G-3）：无关键词紧邻、无数字/大写，L2 与 L3 均漏。放在规则表最末，只兜前序规则都不认领的独立 16 位小写串；误报用 restore.py 回填原文。"
     },
     {
       "name": "cn_id_card",
